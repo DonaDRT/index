@@ -250,7 +250,7 @@ function h(tag, a, ...k){ const e = document.createElement(tag); for (const x in
 const ini = id => ((ids[id]||'?')[0]||'?').toUpperCase();
 function saveLocal(){ try { localStorage.setItem('nv2_items', JSON.stringify(items)); } catch(e) {} }
 
-async Item(list, text, addr){
+async function addItem(list, text, addr){
   const d = {list, text, st:'todo', by: meId || 'local', at: Date.now()};
   if (addr) d.addr = addr;
   if (who) d.w = who;
@@ -487,7 +487,7 @@ function drawHomeInner(){
       h('div',{cls:'panel'}, myLists.length ? myLists.map(l => {
         const o = l.members.find(m => m !== user.uid), nm = o ? ((l.names && l.names[o]) || '?') : '';
         return h('div',{cls:'it',style:'cursor:pointer',on:{click:() => openList(l)}},
-          h('div',{style:'width:44px;height:44px;border-radius:50%;background:var(--hf);display:grid;place-items:center;font-weight:800;flex:none'}, nm || listTitle(l))[0].toUpperCase()),
+          h('div',{style:'width:44px;height:44px;border-radius:50%;background:var(--hf);display:grid;place-items:center;font-weight:800;flex:none'},(nm || listTitle(l))[0].toUpperCase()),
           h('div',{cls:'t'}, h('div',{style:'font-weight:700'}, listTitle(l)), h('div',{style:'font-size:13px;color:var(--mut)'}, nm ? 'avec ' + nm : 'Juste pour moi')),
           h('span',{style:'color:var(--mut);font-size:24px'},'\u203a'));
       }) : h('div',{cls:'empty'},'Aucune liste pour l\u2019instant. Touche \u00ab + Ajouter \u00bb pour inviter quelqu\u2019un ou entrer un code.')));
