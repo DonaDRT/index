@@ -64,7 +64,6 @@ input,select{width:100%;padding:13px;border-radius:14px;border:1px solid var(--b
 .c{text-align:center;color:var(--mut)}
 :root[data-skin="vert"]{--bg:#0b1812;--card:#12241b;--bd:#244634;--ac:#2f9e6b;--hf:#1c4a36;--hb:#3b8a63;--glow:#143b2b;--pill:#0f1f17;--panel:#0f1f18;--g:#183226;--nav:#12261cee;--glw:#2f9e6b99}
 :root[data-skin="marin"]{--bg:#030b13;--card:#071622;--bd:#0f2b42;--ac:#1873b4;--hf:#0a2a41;--hb:#1f5f8a;--glow:#06304d;--pill:#061521;--panel:#061320;--g:#0b2236;--nav:#08192aee;--glw:#1873b499}
-html[data-skin="marin"] body{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='22' viewBox='0 0 120 22'%3E%3Cpath d='M0 11 Q15 1 30 11 T60 11 T90 11 T120 11' fill='none' stroke='%2338a8e8' stroke-opacity='.10' stroke-width='2'/%3E%3C/svg%3E") repeat,radial-gradient(120% 60% at 50% 0,var(--glow) 0,var(--bg) 60%) no-repeat var(--bg)}
 :root[data-skin="violet"]{--bg:#0e0a1b;--card:#1a1230;--bd:#34285a;--ac:#8b5cf6;--hf:#3a2a6b;--hb:#6a55b0;--glow:#2a1a55;--pill:#140d26;--panel:#120c22;--g:#231a40;--nav:#19112cee;--glw:#8b5cf699}
 :root[data-skin="noir"]{--bg:#000;--card:#0e0e0e;--bd:#2a2a2a;--tx:#f5f5f5;--mut:#9a9a9a;--ac:#f2f2f2;--onac:#000;--hf:#1d1d1d;--hb:#555;--glow:#1a1a1a;--pill:#0b0b0b;--panel:#080808;--g:#1a1a1a;--nav:#0e0e0eee;--glw:#ffffff55}
 :root[data-skin="blanc"]{color-scheme:light;--bg:#f6f4ef;--card:#fff;--bd:#dedbd2;--tx:#1b1b1b;--mut:#6f6c64;--ac:#1b1b1b;--onac:#fff;--smc:#00000099;--hf:#e9e6dc;--hb:#b9b5a8;--glow:#fff;--pill:#fff;--panel:#fff;--g:#ebe8df;--nav:#ffffffee;--glw:#00000033}
@@ -80,6 +79,7 @@ html[data-skin="marin"] body{background:url("data:image/svg+xml,%3Csvg xmlns='ht
 </style>
 </head>
 <body>
+<div id="bgpat" style="position:fixed;inset:0;z-index:-1;pointer-events:none"></div>
 <div id="gate" style="display:none;max-width:520px;margin:0 auto;padding:16px 16px 150px"></div>
 <main>
 <header>
@@ -154,11 +154,19 @@ const COLORS = {
   beige:{label:'Noir & beige', bg:'#0b0907', ac:'#d4b996', hf:'#231d15', hb:'#7a6a52'},
   blanc:{label:'Blanc', bg:'#f6f4ef', ac:'#1b1b1b', hf:'#e9e6dc', hb:'#b9b5a8'}
 };
-let shape = 'carre', color = 'rose', inv = false;
+const BFLY = 'M15 12 C10 0 0 0 1 8 C2 14 10 14 15 12 C10 16 4 24 9 25 C13 26 15 18 15 12 C15 18 17 26 21 25 C26 24 20 16 15 12 C20 14 28 14 29 8 C30 0 20 0 15 12 Z';
+const BGS = {
+  vide:{label:'Vide'},
+  vagues:{label:'Vagues', w:120, h:22, d:(c, o) => '<path d="M0 11 Q15 1 30 11 T60 11 T90 11 T120 11" fill="none" stroke="' + c + '" stroke-opacity="' + o + '" stroke-width="2"/>'},
+  montagnes:{label:'Montagnes', w:160, h:72, d:(c, o) => '<path d="M0 64 L28 30 L46 48 L80 10 L112 48 L132 32 L160 64" fill="none" stroke="' + c + '" stroke-opacity="' + o + '" stroke-width="2" stroke-linejoin="round"/>'},
+  coeurs:{label:'Petits cœurs', w:90, h:90, d:(c, o) => [[6,8,.14],[48,4,.1],[70,40,.15],[26,36,.11],[10,66,.13],[56,70,.1]].map(([x, y, k]) => '<path transform="translate(' + x + ' ' + y + ') scale(' + k + ')" d="' + HEART_P + '" fill="' + c + '" fill-opacity="' + o + '"/>').join('')},
+  papillons:{label:'Papillons', w:110, h:110, d:(c, o) => [[10,12,.9,-15],[64,44,.7,20],[24,74,.8,10]].map(([x, y, k, r]) => '<path transform="translate(' + x + ' ' + y + ') rotate(' + r + ' 15 12) scale(' + k + ')" d="' + BFLY + '" fill="' + c + '" fill-opacity="' + o + '"/>').join('')}
+};
+let shape = 'carre', color = 'rose', inv = false, bg = null;
 try {
   const old = localStorage.getItem('nv2_theme'), mig = {rose:['coeur','rose'], vert:['carre','vert'], marin:['cercle','marin']};
   if (old && mig[old]) { shape = mig[old][0]; color = mig[old][1]; }
-  shape = localStorage.getItem('nv2_shape') || shape; color = localStorage.getItem('nv2_color') || color; inv = localStorage.getItem('nv2_inv') === '1';
+  shape = localStorage.getItem('nv2_shape') || shape; color = localStorage.getItem('nv2_color') || color; inv = localStorage.getItem('nv2_inv') === '1'; bg = localStorage.getItem('nv2_bg') || null;
 } catch(e) {}
 function applyLook(sh, co){
   if (SHAPES[sh]) shape = sh;
@@ -169,9 +177,25 @@ function applyLook(sh, co){
   const eff = inv ? (color === 'noir' ? 'blanc' : color === 'blanc' ? 'noir' : color === 'creme' ? 'ivoire' : color === 'beige' ? 'sable' : null) : null;
   document.documentElement.setAttribute('data-skin', eff || color);
   document.documentElement.setAttribute('data-mode', (inv && !eff) ? 'light' : 'dark');
+  applyBg();
   const i1 = document.getElementById('ic1'); if (i1) i1.innerHTML = '<svg viewBox="0 0 100 96" width="20" height="19" style="display:block"><path d="' + SHAPES[shape].path + '" fill="currentColor"/></svg>';
   const rs = document.documentElement.style; rs.setProperty('--tpad', SHAPES[shape].pad); rs.setProperty('--tfs', SHAPES[shape].fs);
   try { localStorage.setItem('nv2_shape', shape); localStorage.setItem('nv2_color', color); localStorage.setItem('nv2_inv', inv ? '1' : '0'); } catch(e) {}
+}
+function bgEff(){ return bg || (color === 'marin' ? 'vagues' : 'vide'); }
+function applyBg(){
+  const el = document.getElementById('bgpat'); if (!el) return;
+  const k = bgEff(), t = BGS[k];
+  if (!t || !t.d) { el.style.backgroundImage = 'none'; return; }
+  const c = getComputedStyle(document.documentElement).getPropertyValue('--ac').trim() || '#888';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + t.w + '" height="' + t.h + '" viewBox="0 0 ' + t.w + ' ' + t.h + '">' + t.d(c, .13) + '</svg>';
+  el.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  el.style.backgroundSize = t.w + 'px ' + t.h + 'px';
+}
+function setBg(k){
+  bg = k; try { localStorage.setItem('nv2_bg', k); } catch(e) {}
+  applyBg(); render(); drawHome();
+  if (user && profile) { profile.bg = k; updateDoc(doc(fdb,'users',user.uid), {bg:k}).catch(() => {}); }
 }
 function setLook(sh, co, iv){
   if (typeof iv === 'boolean') inv = iv;
@@ -198,9 +222,16 @@ function palette(k){
 }
 function randShape(){ const ks = Object.keys(SHAPES).filter(k => k !== shape); setLook(ks[Math.floor(Math.random()*ks.length)], color); }
 function randColor(){ const ks = Object.keys(COLORS).filter(k => k !== color); setLook(shape, ks[Math.floor(Math.random()*ks.length)]); }
+let ppn = 0;
 function themePreview(t){
   const g = (x, y, k, fill, stroke, w) => '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')"><path d="' + t.shape + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + w + '" stroke-linejoin="round"/></g>';
-  return '<svg viewBox="0 0 100 100" width="100%" height="100%"><rect width="100" height="100" rx="14" fill="' + t.bg + '"/>'
+  let defs = '', pat = '';
+  if (t.bgk && BGS[t.bgk] && BGS[t.bgk].d) {
+    const b = BGS[t.bgk], id = 'pp' + (++ppn);
+    defs = '<defs><pattern id="' + id + '" width="' + b.w + '" height="' + b.h + '" patternUnits="userSpaceOnUse" patternTransform="scale(.5)">' + b.d(t.ac, .55) + '</pattern></defs>';
+    pat = '<rect width="100" height="100" rx="14" fill="url(#' + id + ')"/>';
+  }
+  return '<svg viewBox="0 0 100 100" width="100%" height="100%">' + defs + '<rect width="100" height="100" rx="14" fill="' + t.bg + '"/>' + pat
     + g(6, 8, .5, t.ac, t.ac, 5) + g(60, 8, .33, t.hf, t.hb, 7) + g(60, 46, .33, t.hf, t.hb, 7) + g(10, 62, .33, t.hf, t.hb, 7) + g(48, 70, .26, t.ac, t.ac, 7) + '</svg>';
 }
 function themePicker(){
@@ -220,7 +251,9 @@ function themePicker(){
           h('span',{style:'position:absolute;top:2px;left:' + (inv ? '20px' : '2px') + ';width:18px;height:18px;border-radius:50%;background:' + (inv ? 'var(--onac)' : 'var(--tx)')})),
         'Inverser'),
       h('button',{cls:'mini',on:{click:randColor}},'⇄ Au hasard')),
-    h('div',{style:SCROLL,'data-scroll':'color'}, Object.entries(COLORS).map(([k,v]) => card(color===k, v.label, {...palette(k), shape:SHAPES[shape].path}, () => setLook(shape, k)))));
+    h('div',{style:SCROLL,'data-scroll':'color'}, Object.entries(COLORS).map(([k,v]) => card(color===k, v.label, {...palette(k), shape:SHAPES[shape].path}, () => setLook(shape, k)))),
+    h('div',{style:'color:var(--mut);margin:16px 0 8px'},'Arrière-plan'),
+    h('div',{style:SCROLL,'data-scroll':'bg'}, Object.entries(BGS).map(([k,v]) => card(bgEff()===k, v.label, {...palette(color), shape:SHAPES[shape].path, bgk:k}, () => setBg(k)))));
 }
 let items = [], col = null, ids = {}, meId = null, meName = '', tab = 1, cur = 'Voyage', mode = 'local';
 let sortKey = 'date', sortDir = 'desc';
@@ -669,6 +702,7 @@ onAuthStateChanged(auth, async u => {
   } catch(e) { authScreen('Connexion \u00e0 la base impossible. V\u00e9rifie la config Firebase et les r\u00e8gles.'); return; }
   meName = profile.name; ids[u.uid] = meName; homeTab = 'lists';
   if (typeof profile.inv === 'boolean') inv = profile.inv;
+  if (profile.bg) bg = profile.bg;
   if (profile.shape || profile.color) applyLook(profile.shape, profile.color);
   homeScreen();
   const m = location.hash.match(/join=([A-Za-z0-9]+)/);
