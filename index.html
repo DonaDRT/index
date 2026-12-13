@@ -198,9 +198,17 @@ function applyBg(){
   el.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
   el.style.backgroundSize = t.w + 'px ' + t.h + 'px';
 }
+function randBg(){
+  const ks = Object.keys(BGS).filter(k => k !== bgEff());
+  const k = ks[Math.floor(Math.random() * ks.length)];
+  setBg(k);
+  const el = document.querySelector('[data-bg="' + k + '"]');
+  if (el) el.scrollIntoView({inline:'nearest', block:'nearest', behavior:'smooth'});
+}
 function setBg(k){
   bg = k; try { localStorage.setItem('nv2_bg', k); } catch(e) {}
-  applyBg(); render(); drawHome();
+  applyBg();
+  document.querySelectorAll('[data-bg]').forEach(b => { b.style.borderColor = b.dataset.bg === bgEff() ? 'var(--ac)' : 'var(--bd)'; });
   if (user && profile) { profile.bg = k; updateDoc(doc(fdb,'users',user.uid), {bg:k}).catch(() => {}); }
 }
 function setLook(sh, co, iv){
@@ -244,7 +252,9 @@ function themePicker(){
   const SCROLL = 'display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch';
   const card = (sel, label, t, on) => {
     const pv = h('div',{style:'width:76px;height:76px'}); pv.innerHTML = themePreview(t);
-    return h('button',{style:'flex:0 0 92px;background:none;color:var(--tx);border:2px solid ' + (sel ? 'var(--ac)' : 'var(--bd)') + ';border-radius:18px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:600;text-align:center',on:{click:on}}, pv, label);
+    const bt = h('button',{style:'flex:0 0 92px;background:none;color:var(--tx);border:2px solid ' + (sel ? 'var(--ac)' : 'var(--bd)') + ';border-radius:18px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;font-weight:600;text-align:center',on:{click:on}}, pv, label);
+    if (t.bgk) bt.setAttribute('data-bg', t.bgk);
+    return bt;
   };
   return h('div',{style:'margin-top:24px;text-align:left'},
     h('h2',{style:'font-size:17px;margin:0 0 10px'},'Paramètres'),
@@ -258,7 +268,7 @@ function themePicker(){
         'Inverser'),
       h('button',{cls:'mini',on:{click:randColor}},'⇄ Au hasard')),
     h('div',{style:SCROLL,'data-scroll':'color'}, Object.entries(COLORS).map(([k,v]) => card(color===k, v.label, {...palette(k), shape:SHAPES[shape].path}, () => setLook(shape, k)))),
-    h('div',{style:'color:var(--mut);margin:16px 0 8px'},'Arrière-plan'),
+    h('div',{style:'display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px'}, h('span',{style:'color:var(--mut)'},'Arrière-plan'), h('button',{cls:'mini',on:{click:randBg}},'\u21c4 Au hasard')),
     h('div',{style:SCROLL,'data-scroll':'bg'}, Object.entries(BGS).map(([k,v]) => card(bgEff()===k, v.label, {...palette(color), shape:SHAPES[shape].path, bgk:k}, () => setBg(k)))));
 }
 let items = [], col = null, ids = {}, meId = null, meName = '', tab = 1, cur = 'Voyage', mode = 'local';
