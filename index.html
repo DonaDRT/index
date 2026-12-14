@@ -76,7 +76,7 @@ input,select{width:100%;padding:13px;border-radius:14px;border:1px solid var(--b
 :root[data-skin="beige"]{--bg:#0b0907;--card:#15110d;--bd:#302a21;--tx:#efe4d2;--mut:#a8997f;--ac:#d4b996;--onac:#1a1208;--hf:#231d15;--hb:#7a6a52;--glow:#1f1911;--pill:#110e0a;--panel:#0f0c09;--g:#1d1812;--nav:#15110dee;--glw:#d4b99655}
 :root[data-skin="sable"]{color-scheme:light;--bg:#e9dcc6;--card:#f7efe0;--bd:#d3c3a6;--tx:#231b12;--mut:#6d5f48;--ac:#2a2118;--onac:#efe4d2;--smc:#00000099;--hf:#dccdb3;--hb:#b09c7c;--glow:#f4ead8;--pill:#f7efe0;--panel:#f7efe0;--g:#e0d2b8;--nav:#f7efe0ee;--glw:#00000033}
 :root[data-mode="light"]{color-scheme:light;--bg:color-mix(in srgb,var(--ac) 7%,#fbfaf8);--card:#fff;--bd:color-mix(in srgb,var(--ac) 22%,#e6e3dc);--tx:#1b1b1b;--mut:#6c6a64;--hf:color-mix(in srgb,var(--ac) 18%,#fff);--hb:color-mix(in srgb,var(--ac) 55%,#fff);--glow:color-mix(in srgb,var(--ac) 14%,#fff);--pill:#fff;--panel:#fff;--g:color-mix(in srgb,var(--ac) 12%,#f1efe9);--nav:#ffffffee;--smc:#00000099;--glw:color-mix(in srgb,var(--ac) 40%,transparent)}
-.pager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.pager{overscroll-behavior-x:contain;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .pager::-webkit-scrollbar{display:none}
 .pg{flex:0 0 100%;scroll-snap-align:start}
 </style>
@@ -548,8 +548,10 @@ function renderInner(){
     v.append(pager);
     if (catList.length > 6) {
       const np = Math.ceil(catList.length / 6);
-      const dots = h('div',{style:'display:flex;justify-content:center;gap:6px;margin:-8px 0 14px'}, Array.from({length:np}, () => h('i',{style:'width:7px;height:7px;border-radius:50%;background:var(--mut);opacity:.35;display:block'})));
-      const mark = () => { const k = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth)); [...dots.children].forEach((d, j) => { d.style.opacity = j === k ? '1' : '.35'; }); };
+      const dots = h('div',{style:'display:flex;justify-content:center;gap:2px;margin:-6px 0 12px'}, Array.from({length:np}, (_, k) =>
+        h('button',{'aria-label':'Page ' + (k + 1), style:'background:none;border:0;padding:9px', on:{click:() => pager.scrollTo({left:k * pager.clientWidth, behavior:'smooth'})}},
+          h('i',{style:'width:9px;height:9px;border-radius:50%;background:var(--tx);opacity:.35;display:block'}))));
+      const mark = () => { const k = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth)); [...dots.children].forEach((d, j) => { d.firstChild.style.opacity = j === k ? '1' : '.35'; }); };
       pager.addEventListener('scroll', mark); setTimeout(mark, 0);
       v.append(dots);
     }
