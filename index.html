@@ -76,6 +76,9 @@ input,select{width:100%;padding:13px;border-radius:14px;border:1px solid var(--b
 :root[data-skin="beige"]{--bg:#0b0907;--card:#15110d;--bd:#302a21;--tx:#efe4d2;--mut:#a8997f;--ac:#d4b996;--onac:#1a1208;--hf:#231d15;--hb:#7a6a52;--glow:#1f1911;--pill:#110e0a;--panel:#0f0c09;--g:#1d1812;--nav:#15110dee;--glw:#d4b99655}
 :root[data-skin="sable"]{color-scheme:light;--bg:#e9dcc6;--card:#f7efe0;--bd:#d3c3a6;--tx:#231b12;--mut:#6d5f48;--ac:#2a2118;--onac:#efe4d2;--smc:#00000099;--hf:#dccdb3;--hb:#b09c7c;--glow:#f4ead8;--pill:#f7efe0;--panel:#f7efe0;--g:#e0d2b8;--nav:#f7efe0ee;--glw:#00000033}
 :root[data-mode="light"]{color-scheme:light;--bg:color-mix(in srgb,var(--ac) 7%,#fbfaf8);--card:#fff;--bd:color-mix(in srgb,var(--ac) 22%,#e6e3dc);--tx:#1b1b1b;--mut:#6c6a64;--hf:color-mix(in srgb,var(--ac) 18%,#fff);--hb:color-mix(in srgb,var(--ac) 55%,#fff);--glow:color-mix(in srgb,var(--ac) 14%,#fff);--pill:#fff;--panel:#fff;--g:color-mix(in srgb,var(--ac) 12%,#f1efe9);--nav:#ffffffee;--smc:#00000099;--glw:color-mix(in srgb,var(--ac) 40%,transparent)}
+.pager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.pager::-webkit-scrollbar{display:none}
+.pg{flex:0 0 100%;scroll-snap-align:start}
 </style>
 </head>
 <body>
@@ -83,7 +86,7 @@ input,select{width:100%;padding:13px;border-radius:14px;border:1px solid var(--b
 <div id="gate" style="display:none;max-width:520px;margin:0 auto;padding:16px 16px 150px"></div>
 <main>
 <header>
-  <div style="display:flex;align-items:center;gap:4px"><button id="back" class="x" aria-label="Retour" style="font-size:34px;line-height:1;padding:0 8px 4px 0;color:var(--tx)">‹</button><h1 id="ttl">Nos envies</h1><button id="ren" class="x" aria-label="Renommer">✎</button></div>
+  <div style="display:flex;align-items:center;gap:4px"><button id="back" class="x" aria-label="Retour" style="font-size:34px;line-height:1;padding:0 8px 4px 0;color:var(--tx)">‹</button><h1 id="ttl">Nos todos</h1><button id="ren" class="x" aria-label="Renommer">✎</button></div>
   <div style="display:flex;gap:8px;align-items:center">
     <div class="pill" id="cnt"></div>
     <button class="btn" id="add">+ Ajouter</button>
@@ -318,6 +321,79 @@ let who = null, curList = null, user = null, profile = null;
 function seen(){ try { return +localStorage.getItem('nv2_seen') || 0; } catch(e) { return 0; } }
 function unread(){ return items.filter(i => i.doneAt && i.doneBy && who && i.doneBy!==who && !i[rk(who)]); }
 function bell(){ const n = unread().length; return h('button',{cls:'btn g', style:'position:relative;width:48px;height:48px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mut)', 'aria-label':'Notifications', on:{click:openAvis}}, (() => { const s = h('span',{style:'display:flex'}); s.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'; return s; })(), n ? h('span',{cls:'bd'}, String(n)) : ''); }
+const LISTS_DEFAULT = LISTS;
+function cats(){ return curList && Array.isArray(curList.cats) && curList.cats.length ? curList.cats : LISTS_DEFAULT; }
+function catsBtn(){
+  const s = h('span',{style:'display:flex'});
+  s.innerHTML = '<svg width="23" height="22" viewBox="-4 -4 108 104" fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round"><path d="' + HEART + '"/></svg>';
+  return h('button',{cls:'btn g', style:'width:48px;height:48px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mut)', 'aria-label':'G\u00e9rer les cat\u00e9gories', on:{click:manageCats}}, s);
+}
+async function saveCats(next, extra){
+  try {
+    const b = writeBatch(fdb);
+    b.update(doc(fdb,'lists',curList.id), {cats: next});
+    if (extra) extra(b);
+    await b.commit();
+    return '';
+  } catch(e) { return 'Modification impossible : ' + (e.code || e.message); }
+}
+function manageCats(){
+  if (!curList) return;
+  let arr = cats().slice(), editing = -1, delIdx = -1, msg = '';
+  const wrap = h('div',{style:'max-height:46vh;overflow:auto;margin-bottom:6px'});
+  const note = h('div',{style:'color:#ff8a8a;font-size:13px;min-height:18px;margin-bottom:6px'});
+  const nw = h('input',{placeholder:'Nouvelle cat\u00e9gorie',maxlength:'20'});
+  const dup = (t, skip) => arr.some((c, j) => j !== skip && c.toLowerCase() === t.toLowerCase());
+  const run = async (next, extra, after) => {
+    const err = await saveCats(next, extra);
+    if (err) msg = err; else { arr = next; msg = ''; if (after) after(); }
+    editing = -1; delIdx = -1; draw();
+  };
+  const move = (i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; const n = arr.slice(); [n[i], n[j]] = [n[j], n[i]]; run(n); };
+  const rename = (i, raw) => {
+    const old = arr[i], t = raw.trim().slice(0, 20);
+    if (!t || t === old) { editing = -1; draw(); return; }
+    if (t.toLowerCase() === '\u00e0 refaire' || dup(t, i)) { msg = 'Ce nom est d\u00e9j\u00e0 pris ou r\u00e9serv\u00e9.'; draw(); return; }
+    const n = arr.slice(); n[i] = t;
+    run(n, b => items.filter(x => x.list === old).forEach(x => b.update(doc(fdb,'lists',curList.id,'envies',x.id), {list:t})), () => { if (cur === old) cur = t; if (rndSel.has(old)) { rndSel.delete(old); rndSel.add(t); } });
+  };
+  const askDelete = i => {
+    if (arr.length <= 1) { msg = 'Il faut garder au moins une cat\u00e9gorie.'; draw(); return; }
+    if (items.some(x => x.list === arr[i])) { msg = 'Cette cat\u00e9gorie contient encore des todos : d\u00e9place-les ou supprime-les d\u2019abord.'; draw(); return; }
+    delIdx = i; msg = ''; draw();
+  };
+  const add = () => {
+    const t = nw.value.trim().slice(0, 20);
+    if (!t) return;
+    if (t.toLowerCase() === '\u00e0 refaire' || dup(t, -1)) { msg = 'Ce nom est d\u00e9j\u00e0 pris ou r\u00e9serv\u00e9.'; draw(); return; }
+    if (arr.length >= 30) { msg = '30 cat\u00e9gories maximum.'; draw(); return; }
+    nw.value = ''; run(arr.concat([t]));
+  };
+  const okBtn = 'background:var(--ac);color:var(--onac)';
+  const draw = () => {
+    note.textContent = msg;
+    wrap.replaceChildren(...arr.map((name, i) => {
+      if (editing === i) {
+        const inp = h('input',{maxlength:'20',style:'margin:0;flex:1;min-width:0'}); inp.value = name;
+        inp.addEventListener('keydown', e => { if (e.key === 'Enter') rename(i, inp.value); });
+        setTimeout(() => inp.focus(), 30);
+        return h('div',{cls:'it'}, inp, h('button',{cls:'mini',style:okBtn,on:{click:() => rename(i, inp.value)}}, 'OK'), h('button',{cls:'mini',on:{click:() => { editing = -1; draw(); }}}, 'Annuler'));
+      }
+      if (delIdx === i) return h('div',{cls:'it'}, h('div',{cls:'t'}, 'Supprimer \u00ab ' + name + ' \u00bb ?'), h('button',{cls:'mini',style:okBtn,on:{click:() => run(arr.filter((_, j) => j !== i))}}, 'Oui'), h('button',{cls:'mini',on:{click:() => { delIdx = -1; draw(); }}}, 'Non'));
+      const used = items.filter(x => x.list === name).length;
+      return h('div',{cls:'it'},
+        h('div',{cls:'t'}, name, used ? h('div',{style:'font-size:12px;color:var(--mut)'}, used + ' todo' + (used > 1 ? 's' : '')) : ''),
+        h('button',{cls:'x','aria-label':'Monter',on:{click:() => move(i, -1)}}, '\u2191'),
+        h('button',{cls:'x','aria-label':'Descendre',on:{click:() => move(i, 1)}}, '\u2193'),
+        h('button',{cls:'x','aria-label':'Renommer',on:{click:() => { editing = i; delIdx = -1; msg = ''; draw(); }}}, '\u270e'),
+        h('button',{cls:'x','aria-label':'Supprimer',on:{click:() => askDelete(i)}}, '\u00d7'));
+    }));
+  };
+  nw.addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+  draw();
+  sheet([h('h2',{},'Cat\u00e9gories'), h('div',{style:'color:var(--mut);font-size:13px;margin-bottom:8px'},'Partag\u00e9es avec les membres de cette todo.'), wrap, note, nw,
+    h('div',{cls:'row'}, h('button',{cls:'btn g',style:'flex:1',on:{click:closeSheet}},'Fermer'), h('button',{cls:'btn',style:'flex:1',on:{click:add}},'Ajouter'))]);
+}
 function inviteBtn(){
   const s = h('span',{style:'display:flex'});
   s.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M1.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5"/><path d="M19 7v6M16 10h6"/></svg>';
@@ -335,7 +411,7 @@ async function inviteToList(){
   } catch(e) { alert('Cr\u00e9ation impossible : ' + (e.code || e.message)); return; }
   const link = location.origin + location.pathname + '#join=' + code;
   sheet([h('h2',{},'Inviter dans cette todo'), h('div',{cls:'big'}, code), h('p',{cls:'c'},'Envoie ce code ou ce lien \u00e0 la personne : en le saisissant, elle rejoint cette todo. Il ne marche qu\u2019une fois.'),
-    h('button',{cls:'btn',style:'width:100%;margin-bottom:8px',on:{click:async () => { if (navigator.share) { try { await navigator.share({title:'Nos envies', text:'Rejoins ma todo ! Code : ' + code, url:link}); } catch(e) {} } else { try { await navigator.clipboard.writeText(link); } catch(e) {} alert('Lien copi\u00e9 !'); } }}},'Partager le lien'),
+    h('button',{cls:'btn',style:'width:100%;margin-bottom:8px',on:{click:async () => { if (navigator.share) { try { await navigator.share({title:'Nos todos', text:'Rejoins ma todo ! Code : ' + code, url:link}); } catch(e) {} } else { try { await navigator.clipboard.writeText(link); } catch(e) {} alert('Lien copi\u00e9 !'); } }}},'Partager le lien'),
     h('button',{cls:'btn g',style:'width:100%',on:{click:closeSheet}},'Fermer')]);
 }
 function openBell(){
@@ -402,12 +478,12 @@ function pickImg(){
 function editItem(i){
   const inp = h('input', {maxlength:'120'});
   inp.value = i.text;
-  const sel = h('select', {}, LISTS.slice(0,5).map(l => { const o = h('option',{value:l},l); if (l===i.list) o.selected = true; return o; }));
+  const sel = h('select', {}, cats().map(l => { const o = h('option',{value:l},l); if (l===i.list) o.selected = true; return o; }));
   const adr = h('input', {placeholder:'Adresse (optionnel)', maxlength:'200'});
   adr.value = i.addr || '';
   const go = () => { const t = inp.value.trim(); if (!t) return; upd(i.id, {text:t, list:sel.value, addr:adr.value.trim()}); closeSheet(); };
   inp.addEventListener('keydown', e => { if (e.key==='Enter') go(); });
-  sheet([h('h2',{},'Modifier l’envie'), inp, adr, sel, h('div',{cls:'row'}, h('button',{cls:'btn g', style:'flex:1', on:{click:closeSheet}},'Annuler'), h('button',{cls:'btn', style:'flex:1', on:{click:go}},'Enregistrer'))]);
+  sheet([h('h2',{},'Modifier la todo'), inp, adr, sel, h('div',{cls:'row'}, h('button',{cls:'btn g', style:'flex:1', on:{click:closeSheet}},'Annuler'), h('button',{cls:'btn', style:'flex:1', on:{click:go}},'Enregistrer'))]);
   setTimeout(() => inp.focus(), 50);
 }
 
@@ -450,22 +526,36 @@ function renderInner(){
   const mi = myImg();
   ['nav-av','nav-av2'].forEach(id => { const na = $(id); na.replaceChildren(); if (mi) na.append(h('img',{src:mi,alt:'',style:'width:26px;height:26px;border-radius:50%;object-fit:cover;display:block'})); else na.textContent = profile ? profile.name[0].toUpperCase() : (who ? who[0] : 'D'); });
   [['n1',1],['n2',2],['n4',4],['nb2',3]].forEach(([n,k]) => $(n).classList.toggle('on', tab===k));
-  $('ttl').textContent = tab===1 ? (curList ? listTitle(curList) : 'Nos envies') : tab===2 ? 'Fait' : tab===4 ? 'À refaire' : 'Moi';
+  $('ttl').textContent = tab===1 ? (curList ? listTitle(curList) : 'Nos todos') : tab===2 ? 'Fait' : tab===4 ? 'À refaire' : 'Moi';
   $('ren').style.display = tab===1 ? '' : 'none';
   const v = $('view'); v.replaceChildren();
   if (tab===1 || tab===2 || tab===4){
-    if (tab===1) v.append(h('div',{cls:'tools', style:'display:flex;justify-content:space-between;align-items:center'}, h('button',{cls:'btn g', on:{click:rnd}}, '⇄  Au hasard'), h('div',{style:'display:flex;gap:8px;align-items:center'}, inviteBtn(), bell()))); else v.append(h('div',{style:'height:14px'}));
-    const g = h('div',{cls:'hearts'});
-    LISTS.forEach(l => {
-      const n = setOf(l).length;
-      g.append(h('button',{cls:'hw'+(cur===l?' on':''), on:{click:()=>{cur=l;render();}}},
-        (()=>{ const s = document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('viewBox','0 0 100 96'); const p = document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',HEART); s.append(p); return s; })(),
-        h('span',{}, h('b',{},l), h('small',{}, tab===1 ? String(n) : tab===2 ? n+' fait' : n+' à refaire'))));
-    });
-    v.append(g);
+    if (tab===1) v.append(h('div',{cls:'tools', style:'display:flex;justify-content:space-between;align-items:center'}, h('button',{cls:'btn g', on:{click:rnd}}, '⇄  Au hasard'), h('div',{style:'display:flex;gap:8px;align-items:center'}, catsBtn(), inviteBtn(), bell()))); else v.append(h('div',{style:'height:14px'}));
+    if (!cats().includes(cur)) cur = cats()[0];
+    const catList = cats();
+    const pager = h('div',{cls:'pager','data-scroll':'cats'});
+    for (let pi = 0; pi < catList.length; pi += 6) {
+      const g = h('div',{cls:'hearts'});
+      catList.slice(pi, pi + 6).forEach(l => {
+        const n = setOf(l).length;
+        const sv = document.createElementNS('http://www.w3.org/2000/svg','svg'); sv.setAttribute('viewBox','0 0 100 96');
+        const pa = document.createElementNS('http://www.w3.org/2000/svg','path'); pa.setAttribute('d',HEART); sv.append(pa);
+        g.append(h('button',{cls:'hw'+(cur===l?' on':''), on:{click:()=>{cur=l;render();}}}, sv,
+          h('span',{}, h('b',{},l), h('small',{}, tab===1 ? String(n) : tab===2 ? n+' fait' : n+' à refaire'))));
+      });
+      pager.append(h('div',{cls:'pg'}, g));
+    }
+    v.append(pager);
+    if (catList.length > 6) {
+      const np = Math.ceil(catList.length / 6);
+      const dots = h('div',{style:'display:flex;justify-content:center;gap:6px;margin:-8px 0 14px'}, Array.from({length:np}, () => h('i',{style:'width:7px;height:7px;border-radius:50%;background:var(--mut);opacity:.35;display:block'})));
+      const mark = () => { const k = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth)); [...dots.children].forEach((d, j) => { d.style.opacity = j === k ? '1' : '.35'; }); };
+      pager.addEventListener('scroll', mark); setTimeout(mark, 0);
+      v.append(dots);
+    }
     const list = sortItems(setOf(cur));
     v.append(sortBar());
-    v.append(h('div',{cls:'panel'}, list.length ? list.map(i => itemRow(i, tab===2, tab===1)) : h('div',{cls:'empty'}, tab===1 ? 'Rien à faire ici… ajoutez une envie !' : 'Rien ici pour l’instant.', (tab===1 && items.length===0) ? h('div',{style:'margin-top:12px'}, h('button',{cls:'mini', on:{click:seedItems}}, 'Importer les 42 envies de départ')) : '')));
+    v.append(h('div',{cls:'panel'}, list.length ? list.map(i => itemRow(i, tab===2, tab===1)) : h('div',{cls:'empty'}, tab===1 ? 'Rien à faire ici… ajoutez une todo !' : 'Rien ici pour l’instant.', (tab===1 && items.length===0) ? h('div',{style:'margin-top:12px'}, h('button',{cls:'mini', on:{click:seedItems}}, 'Importer les 42 todos de départ')) : '')));
   } else if (tab===2){
     const d = items.filter(i => i.st==='done' || i.st==='redo');
     v.append(h('div',{cls:'panel', style:'margin-top:18px'}, d.length ? d.map(i => itemRow(i,true)) : h('div',{cls:'empty'},'Rien de fait pour l’instant.')));
@@ -477,8 +567,7 @@ function renderInner(){
       h('div',{cls:'big'}, who || 'Moi'),
       h('div',{cls:'c'}, h('button',{cls:'mini', on:{click:pickImg}}, 'Ajouter une photo'), ' ', h('button',{cls:'mini', on:{click:() => signOut(auth)}}, 'Se déconnecter')),
       themePicker(),
-      h('p',{cls:'c'}, nd+' envie'+(nd>1?'s':'')+' réalisée'+(nd>1?'s':'')),
-      h('p',{cls:'c'}, mode==='shared' ? 'Liste partagée : tout ce que vous ajoutez apparaît chez l’autre.' : 'Bonjour à toi, j’espère que tu aimes le site'));
+      h('p',{cls:'c',style:'margin-top:22px'}, 'Bienvenue ! J’espère que tu aimes cette application.'));
   }
 }
 
@@ -487,27 +576,27 @@ function closeSheet(){ $('sh').classList.remove('show'); }
 $('sh').addEventListener('click', e => { if (e.target.id==='sh') closeSheet(); });
 
 $('add').onclick = () => {
-  const inp = h('input', {placeholder:'Une envie, une idée…', maxlength:'120'});
-  const sel = h('select', {}, LISTS.slice(0,5).map(l => { const o = h('option',{value:l},l); if (l===cur) o.selected = true; return o; }));
+  const inp = h('input', {placeholder:'Une todo, une idée…', maxlength:'120'});
+  const sel = h('select', {}, cats().map(l => { const o = h('option',{value:l},l); if (l===cur) o.selected = true; return o; }));
   const adr = h('input', {placeholder:'Adresse (optionnel)', maxlength:'200'});
   const go = () => { const t = inp.value.trim(); if (!t) return; addItem(sel.value, t, adr.value.trim()); cur = sel.value; tab = 1; closeSheet(); render(); };
   inp.addEventListener('keydown', e => { if (e.key==='Enter') go(); });
-  sheet([h('h2',{},'Nouvelle envie'), inp, adr, sel, h('div',{cls:'row'}, h('button',{cls:'btn g', style:'flex:1', on:{click:closeSheet}},'Annuler'), h('button',{cls:'btn', style:'flex:1', on:{click:go}},'Ajouter'))]);
+  sheet([h('h2',{},'Nouvelle todo'), inp, adr, sel, h('div',{cls:'row'}, h('button',{cls:'btn g', style:'flex:1', on:{click:closeSheet}},'Annuler'), h('button',{cls:'btn', style:'flex:1', on:{click:go}},'Ajouter'))]);
   setTimeout(() => inp.focus(), 50);
 };
 let rndSel = new Set();
 function rnd(pick){
   const doPick = pick === true;
   const pool = items.filter(i => i.st==='todo' && (!rndSel.size || rndSel.has(i.list)));
-  const chips = h('div',{style:'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px'}, LISTS.map(l => h('button',{cls:'btn'+(rndSel.has(l)?'':' g'), style:'padding:8px 14px;font-size:14px', on:{click:()=>{ if (rndSel.has(l)) rndSel.delete(l); else rndSel.add(l); rnd(); }}}, l)));
+  const chips = h('div',{style:'display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px'}, cats().map(l => h('button',{cls:'btn'+(rndSel.has(l)?'':' g'), style:'padding:8px 14px;font-size:14px', on:{click:()=>{ if (rndSel.has(l)) rndSel.delete(l); else rndSel.add(l); rnd(); }}}, l)));
   const it = doPick && pool.length ? pool[Math.floor(Math.random()*pool.length)] : null;
   sheet([h('h2',{},'Au hasard'), h('div',{cls:'c'}, 'Choisis une ou plusieurs catégories (aucune = toutes)'), chips,
-    it ? h('div',{}, h('div',{cls:'big'}, it.text), h('p',{cls:'c'}, it.list)) : (doPick ? h('p',{cls:'c'},'Aucune envie à faire dans cette sélection.') : ''),
+    it ? h('div',{}, h('div',{cls:'big'}, it.text), h('p',{cls:'c'}, it.list)) : (doPick ? h('p',{cls:'c'},'Aucune todo à faire dans cette sélection.') : ''),
     h('div',{cls:'row', style:'margin-top:10px'}, h('button',{cls:'btn g',style:'flex:1',on:{click:closeSheet}},'Fermer'), h('button',{cls:'btn',style:'flex:1',on:{click:()=>rnd(true)}}, it ? 'Une autre' : 'Tirer au sort'))]);
 }
 function rndOld(){
   const pool = items.filter(i => i.st==='todo');
-  if (!pool.length) { sheet([h('h2',{},'Au hasard'), h('p',{cls:'c'},'Ajoutez d’abord quelques envies !'), h('button',{cls:'btn',style:'width:100%',on:{click:closeSheet}},'OK')]); return; }
+  if (!pool.length) { sheet([h('h2',{},'Au hasard'), h('p',{cls:'c'},'Ajoutez d’abord quelques todos !'), h('button',{cls:'btn',style:'width:100%',on:{click:closeSheet}},'OK')]); return; }
   const it = pool[Math.floor(Math.random()*pool.length)];
   sheet([h('h2',{},'Ce soir, on fait…'), h('div',{cls:'big'}, it.text), h('p',{cls:'c'}, it.list),
     h('div',{cls:'row', style:'margin-top:14px'}, h('button',{cls:'btn g',style:'flex:1',on:{click:rnd}},'Une autre'), h('button',{cls:'btn',style:'flex:1',on:{click:()=>{closeSheet();rate(it);}}},'C’est fait'))]);
@@ -534,7 +623,7 @@ function authScreen(msg){
   const fail = e => { err.textContent = frErr(e); };
   gate.replaceChildren(
     h('img',{src:COW,width:'110',height:'110',alt:'',style:'display:block;margin:20px auto 8px;border-radius:26px'}),
-    h('h1',{style:'text-align:center;margin-bottom:14px'},'Nos envies'),
+    h('h1',{style:'text-align:center;margin-bottom:14px'},'Nos todos'),
     em, pw, nm, err,
     h('button',{cls:'btn',style:'width:100%;margin-bottom:10px',on:{click:() => signInWithEmailAndPassword(auth, em.value.trim(), pw.value).catch(fail)}},'Se connecter'),
     h('button',{cls:'btn g',style:'width:100%;margin-bottom:10px',on:{click:() => { const n = nm.value.trim(); if (!n) { err.textContent = 'Ajoute ton pr\u00e9nom pour cr\u00e9er un compte.'; return; } pendingName = n; createUserWithEmailAndPassword(auth, em.value.trim(), pw.value).catch(fail); }}},'Cr\u00e9er un compte'),
@@ -575,7 +664,8 @@ function drawHomeInner(){
       h('div',{cls:'big'}, profile.name),
       h('p',{cls:'c'}, myLists.length + ' liste' + (myLists.length > 1 ? 's' : '')),
       h('div',{cls:'c'}, h('button',{cls:'mini',on:{click:pickImg}},'Ajouter une photo'), ' ', h('button',{cls:'mini',on:{click:() => signOut(auth)}},'Se d\u00e9connecter')),
-      themePicker());
+      themePicker(),
+      h('p',{cls:'c',style:'margin-top:22px'}, 'Bienvenue ! J’espère que tu aimes cette application.'));
   }
 }
 function newSoloList(){
@@ -649,7 +739,7 @@ async function invite(){
   try { await setDoc(doc(fdb,'invites',code), {fromUid:user.uid, fromName:profile.name, used:false, at:Date.now()}); } catch(e) { alert('Cr\u00e9ation impossible : ' + (e.code || e.message)); return; }
   const link = location.origin + location.pathname + '#join=' + code;
   sheet([h('h2',{},'Invitation'), h('div',{cls:'big'}, code), h('p',{cls:'c'},'Envoie ce code ou ce lien \u00e0 la personne. Il ne marche qu\u2019une fois.'),
-    h('button',{cls:'btn',style:'width:100%;margin-bottom:8px',on:{click:async () => { if (navigator.share) { try { await navigator.share({title:'Nos envies', text:'Rejoins ma liste ! Code : ' + code, url:link}); } catch(e) {} } else { try { await navigator.clipboard.writeText(link); } catch(e) {} alert('Lien copi\u00e9 !'); } }}},'Partager le lien'),
+    h('button',{cls:'btn',style:'width:100%;margin-bottom:8px',on:{click:async () => { if (navigator.share) { try { await navigator.share({title:'Nos todos', text:'Rejoins ma liste ! Code : ' + code, url:link}); } catch(e) {} } else { try { await navigator.clipboard.writeText(link); } catch(e) {} alert('Lien copi\u00e9 !'); } }}},'Partager le lien'),
     h('button',{cls:'btn g',style:'width:100%',on:{click:closeSheet}},'Fermer')]);
 }
 async function joinCode(raw){
@@ -700,9 +790,9 @@ const SEEDS = {
   'Resto': ['Resto Tokyo sushi','Aller au lac chocolat','Ramen']
 };
 async function seedItems(){
-  if (!col || !confirm('Importer les 42 envies de d\u00e9part dans cette liste ?')) return;
+  if (!col) return;
   let t = Date.now();
-  for (const [l, arr] of Object.entries(SEEDS)) for (const x of arr) await col.add({list:l, text:x, st:'todo', by:user.uid, at:t++});
+  for (const [l, arr] of Object.entries(SEEDS)) if (cats().includes(l)) for (const x of arr) await col.add({list:l, text:x, st:'todo', by:user.uid, at:t++});
 }
 
 onAuthStateChanged(auth, async u => {
